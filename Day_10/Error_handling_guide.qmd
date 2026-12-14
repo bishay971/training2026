@@ -1,6 +1,6 @@
 ---
 title: "Error Handling Guide"
-author: "R Trainer: Biishwas Adhikari (linkedin.com/in/bishay971)"
+author: "R Trainer: Bishwas Adhikari (linkedin.com/in/bishay971)"
 copyright: "© 2025. Unauthorized distribution or reuse prohibited."
 format: html
 editor: visual
@@ -26,6 +26,87 @@ gc()
 .rs.restartR()
 ```
 
+### Know Your Session
+
+Many "it works on my machine" errors come from different R or package versions. Check what you are running before you start debugging.
+
+```{r}
+# R version, OS, and loaded package versions
+sessionInfo()
+
+# Which packages are attached (order matters when names clash)
+search()
+
+# Which objects exist in your environment right now
+ls()
+
+# Size of an object in memory
+object.size(mtcars) |> format(units = "Kb")
+```
+
+## Understanding R Messages
+
+R talks to you in three ways. Only one of them stops your code.
+
+| **Type** | **Example** | **Does code stop?** | **What to do** |
+|:---|:---|:---|:---|
+| Error | `Error in log("10") : non-numeric argument` | Yes | Must fix before moving on |
+| Warning | `Warning: NAs introduced by coercion` | No | Investigate. Warnings often hide wrong results |
+| Message | `Joining with by = join_by(USUBJID)` | No | Informational. Read it once, then make it explicit |
+
+```{r}
+# Error: execution stops
+log("10")
+
+# Warning: code runs, but the result may be wrong
+log(-1)
+as.numeric(c("12", "abc"))
+
+# Message: just information
+message("ADSL derivation started")
+```
+
+### Anatomy of an Error Message
+
+```         
+Error in mean(raw_dm$AGE) : object 'raw_dm' not found
+   │         │                 │
+   │         │                 └── WHAT went wrong (read this first)
+   │         └── WHERE it happened (the function call)
+   └── TYPE of condition
+```
+
+Tips for reading errors:
+
+1.  Read the **last** line of the message first. That is usually the real cause.
+2.  Look at the **function name** in the message. That is where R gave up, which may not be where your mistake is.
+3.  Copy the generic part of the message (without your own variable names) into a search engine.
+
+### Where Did the Error Happen?
+
+```{r}
+f <- function(x) g(x)
+g <- function(x) x + "1"
+
+f(10)
+
+# Show the chain of calls that led to the last error
+traceback()
+```
+
+### Treat Warnings Seriously
+
+In validated clinical work, an unexpected warning should be treated like an error. You can make R stop at the first warning.
+
+```{r}
+# Turn every warning into an error (good during QC)
+options(warn = 2)
+as.numeric("abc")
+
+# Reset to default behaviour
+options(warn = 0)
+```
+
 ## Common Errors in R
 
 ### Forget to load package and data
@@ -36,6 +117,48 @@ library(tidyverse)
 load(url("https://bit.ly/3GwAWzb"))
 load(url("https://bit.ly/3GFedAS"))
 ```
+
+#### Missing Packages and Functions
+
+```{r}
+# Package not installed
+library(janitorr)        # Error: there is no package called 'janitorr'
+
+# Package installed but not loaded
+clean_names(raw_dm)      # Error: could not find function "clean_names"
+
+# Fix 1: load the package
+# install.packages("janitor")
+library(janitor)
+clean_names(raw_dm)
+
+# Fix 2: call the function with its namespace (no library() needed)
+janitor::clean_names(raw_dm)
+```
+
+#### Package Conflicts (Masking)
+
+When two packages have a function with the same name, the package loaded **last** wins. Watch the startup message from `library(tidyverse)`: it lists the conflicts.
+
+```{r}
+# MASS also has a select() function
+library(MASS)
+
+raw_dm |> select(usubjid, age)          # Error: unused arguments
+
+# Fix 1: always be explicit for risky names
+raw_dm |> dplyr::select(usubjid, age)
+
+# Fix 2: detach the package you don't need
+detach("package:MASS", unload = TRUE)
+
+# Fix 3: declare a winner for the whole session
+# install.packages("conflicted")
+# library(conflicted)
+# conflicts_prefer(dplyr::select, dplyr::filter, dplyr::lag)
+```
+
+Common clashes in clinical work: `filter()` and `lag()` (dplyr vs stats), `select()` (dplyr vs MASS), `summarise()` (dplyr vs plyr), `here()` (here vs lubridate in older versions).
 
 ### Beginner Mistakes
 
@@ -49,6 +172,111 @@ if (x = 5) print("Yes")
 mean |> raw_dm$age
 ```
 
+#### What Went Wrong?
+
+| **Code** | **Problem** | **Fix** |
+|:---|:---|:---|
+| `sum(1, 2` | Missing `)`. The console shows `+` and waits | `sum(1, 2)`. Press `Esc` to get out of the `+` prompt |
+| `print("Hello)` | String never closed | `print("Hello")` |
+| `if (x = 5)` | `=` assigns, it does not compare | `if (x == 5)` |
+| `mean` piped into `raw_dm$age` | Data must go **into** the pipe, a function call must come **after** it | `mean(raw_dm$age)`, or pipe `raw_dm$age` into `mean()` |
+
+#### More Beginner Mistakes
+
+```{r}
+# 1. R is case-sensitive
+Mean(c(1, 2, 3))          # could not find function "Mean"
+raw_dm$AGE                # NULL. The column is 'age', and R gives no error!
+
+# 2. Missing comma
+c(1, 2 3)                 # unexpected numeric constant
+
+# 3. Curly quotes copied from Word, Outlook or PDF
+print(“Hello”)            # unexpected input
+
+# 4. Windows paths with single backslashes
+read.csv("C:\Users\data\dm.csv")    # '\U' used without hex digits
+read.csv("C:/Users/data/dm.csv")    # use forward slashes (or \\)
+
+# 5. Overwriting T and F
+T <- 0
+isTRUE(T)                 # FALSE. Always write TRUE and FALSE in full
+rm(T)
+
+# 6. Looping over an empty vector
+x <- c()
+for (i in 1:length(x)) print(i)     # runs for i = 1 and i = 0!
+for (i in seq_along(x)) print(i)    # correctly runs 0 times
+
+# 7. Object names cannot start with a number
+1st_visit <- 10           # unexpected symbol
+visit_1 <- 10
+```
+
+### Data Type and Structure Errors
+
+#### Numbers Stored as Text
+
+This is very common after reading Excel, CSV, or SAS character variables such as `LBORRES`.
+
+```{r}
+lab <- tibble(
+  USUBJID = c("01-001", "01-002", "01-003"),
+  LBORRES = c("5.2", "<0.1", "6.8")
+)
+
+lab$LBORRES + 1                     # Error: non-numeric argument to binary operator
+
+as.numeric(lab$LBORRES)             # Warning: NAs introduced by coercion
+
+# Find the values that cannot be converted BEFORE converting
+lab |> filter(is.na(suppressWarnings(as.numeric(LBORRES))))
+
+# Careful: parse_number() silently drops "<", so "<0.1" becomes 0.1
+lab |> mutate(LBSTRESN = parse_number(LBORRES))
+```
+
+#### Floating Point Comparisons
+
+Computers store decimals approximately. Never use `==` to compare calculated decimal values.
+
+```{r}
+0.1 + 0.2 == 0.3                    # FALSE!
+sqrt(2)^2 == 2                      # FALSE!
+
+isTRUE(all.equal(0.1 + 0.2, 0.3))   # TRUE
+dplyr::near(0.1 + 0.2, 0.3)         # TRUE
+```
+
+#### Subsetting Errors
+
+```{r}
+vitals <- list(sysbp = c(120, 135), diabp = c(80, 85))
+vitals[[3]]               # subscript out of bounds
+
+x <- c(a = 1, b = 2)
+x$a                       # $ operator is invalid for atomic vectors
+x["a"]                    # use [ ] for vectors
+
+mtcars[, "speed"]         # undefined columns selected
+mtcars$speed              # NULL, no error at all. This is dangerous!
+```
+
+#### Length and Recycling Problems
+
+```{r}
+ages <- c(25, 70)
+
+# if() only accepts ONE TRUE/FALSE value
+if (ages > 65) "Elderly"            # Error: the condition has length > 1
+if_else(ages > 65, "Elderly", "Adult")
+
+# data.frame() recycles silently, tibble() protects you
+data.frame(id = 1:3, arm = c("A", "B"))   # arguments imply differing number of rows
+data.frame(id = 1:4, arm = c("A", "B"))   # no error, arm is recycled silently!
+tibble(id = 1:4, arm = c("A", "B"))       # Error: tibble only recycles length 1
+```
+
 ### SAS vs R Differences
 
 | **Error Type** | **SAS Example** | **R Mistake** | **R Solution**    |
@@ -60,6 +288,32 @@ mean |> raw_dm$age
 x = 5; y = 10; z = x + y;  
 
 "" == NA
+```
+
+#### More SAS vs R Differences
+
+| **Topic** | **SAS Behaviour** | **R Behaviour** | **R Solution** |
+|:---|:---|:---|:---|
+| Missing in comparisons | Missing is smaller than any number, so `if age < 18` is TRUE for missing | `age < 18` gives `NA`, and `filter()` drops that row | Handle missing values explicitly with `is.na()` |
+| Sum with missing | `sum(of a b)` ignores missing | `sum(c(1, NA))` is `NA` | Add `na.rm = TRUE` |
+| Variable names | Not case-sensitive | `AGE` and `age` are different | Check with `names()` |
+| Multiple values | `if arm in ("A", "B")` | `arm == c("A", "B")` recycles silently | `arm %in% c("A", "B")` |
+| Character length | Fixed by first assignment, values get truncated | No truncation | Still check lengths for XPT (max 200) |
+| Date origin | Days since 1960-01-01 | Days since 1970-01-01 | `as.Date(x, origin = "1960-01-01")` |
+| Character missing | Blank `""` | `NA` (haven reads SAS blanks as `""`) | `na_if(x, "")` |
+| Row processing | DATA step loops over rows | Vectorised operations | Use `mutate()`, not `for` loops |
+
+```{r}
+# NA spreads through every calculation
+NA > 1
+NA == NA
+sum(c(10, NA, 30))
+sum(c(10, NA, 30), na.rm = TRUE)
+
+# SAS would keep the missing age in "age < 18". R drops it silently.
+ages <- tibble(age = c(15, NA, 45))
+ages |> filter(age < 18)
+ages |> filter(age < 18 | is.na(age))
 ```
 
 ## Tidyverse-Specific Errors
@@ -88,29 +342,249 @@ step1 <- df1
 step2 <- filter(step1, age == "Alice")
 ```
 
+```{r}
+# 3. Full trace of the last tidyverse error
+rlang::last_trace()
+
+# 4. Peek inside a pipe: glimpse() prints and passes the data on
+mtcars |>
+  filter(cyl > 4) |>
+  glimpse() |>
+  summarise(mean_mpg = mean(mpg), .by = cyl)
+
+# 5. Comment out the pipe from the bottom up until the error disappears
+mtcars |>
+  filter(cyl > 4) # |>
+  # mutate(kpl = mpg * 0.425) |>
+  # summarise(mean_kpl = mean(kpl))
+
+# 6. Pause inside a function and look around
+my_fun <- function(x) {
+  browser()   # n = next line, c = continue, Q = quit
+  x * 2
+}
+# my_fun(5)
+
+# Step through a function once
+# debugonce(my_fun)
+```
+
 ## ✅ 1. Common Errors in `dplyr`
 
 | **Error** | **Cause** | **How to Avoid** |
-|-----------------|--------------------------------------|-----------------|
+|----|----|----|
 | `object not found` | Referencing columns that don't exist (e.g., `mutate(SEX = sex)`) | Check `names(df)` |
 | `Error in mutate(): Problem with column` | Type mismatch or invalid operation | Use `str()` to inspect data types |
 | `group_by()` + `summarise()` drops columns unexpectedly | Grouping columns not handled properly | Add `.groups = "keep"` if needed |
 | Wrong join | Using `left_join()` or `full_join()` with incorrect keys | Specify `by = c("STUDYID", "SUBJID")` carefully |
 
+### Example Data for This Section
+
+```{r}
+adsl <- tibble(
+  USUBJID = c("01-001", "01-002", "01-003"),
+  TRT01A  = c("Placebo", "Drug A", "Drug A")
+)
+
+adae <- tibble(
+  USUBJID = c("01-001", "01-001", "01-003", "01-004"),
+  AEDECOD = c("Headache", "Nausea", "Fatigue", "Rash")
+)
+
+advs <- tibble(
+  USUBJID = rep(c("01-001", "01-002"), each = 3),
+  AVISITN = rep(0:2, times = 2),
+  AVAL    = c(120, 125, 118, 140, NA, 132)
+)
+```
+
+### `==` Instead of `%in%` (a Silent Bug)
+
+```{r}
+dm <- tibble(
+  USUBJID = sprintf("01-%03d", 1:6),
+  ARMCD   = c("PBO", "TRT", "PBO", "TRT", "TRT", "PBO")
+)
+
+# WRONG: compares row 1 with "PBO", row 2 with "TRT", row 3 with "PBO"...
+dm |> filter(ARMCD == c("PBO", "TRT"))     # 4 rows, no error!
+
+# RIGHT
+dm |> filter(ARMCD %in% c("PBO", "TRT"))   # 6 rows
+```
+
+### Join Errors
+
+```{r}
+# Which AE subjects are not in ADSL?
+adae |> anti_join(adsl, by = "USUBJID")
+
+# Are the keys unique?
+adsl |> count(USUBJID) |> filter(n > 1)
+
+# Many-to-many joins multiply rows
+ex <- tibble(USUBJID = c("01-001", "01-001"), EXDOSE = c(10, 20))
+adae |> left_join(ex, by = "USUBJID")      # Warning: many-to-many relationship
+
+# Make dplyr fail loudly (dplyr >= 1.1.0)
+adae |> left_join(adsl, by = "USUBJID", relationship = "many-to-one")
+adae |> inner_join(adsl, by = "USUBJID", unmatched = "error")
+
+# Always compare row counts before and after a join
+nrow(adae)
+nrow(adae |> left_join(adsl, by = "USUBJID"))
+```
+
+### Grouping Errors
+
+```{r}
+# Forgetting ungroup(): later steps stay grouped
+grouped <- advs |> group_by(USUBJID) |> mutate(BASE = AVAL[AVISITN == 0])
+grouped |> summarise(mean_aval = mean(AVAL))       # still per subject!
+
+grouped |> ungroup() |> summarise(mean_aval = mean(AVAL, na.rm = TRUE))
+
+# Safer: .by groups for ONE step only (dplyr >= 1.1.0)
+advs |> mutate(BASE = AVAL[AVISITN == 0], .by = USUBJID)
+
+# Subject without a baseline record
+advs_nobl <- advs |> filter(!(USUBJID == "01-002" & AVISITN == 0))
+advs_nobl |> mutate(BASE = AVAL[AVISITN == 0], .by = USUBJID)  # Error: must be size 2 or 1, not 0
+advs_nobl |> mutate(BASE = first(AVAL[AVISITN == 0]), .by = USUBJID)
+
+# summarise() should return one row per group
+advs |> summarise(rng = range(AVAL, na.rm = TRUE), .by = USUBJID)  # Warning: use reframe()
+advs |> reframe(rng = range(AVAL, na.rm = TRUE), .by = USUBJID)
+```
+
+### `if_else()` and `case_when()` Errors
+
+```{r}
+# All outcomes must have the same type
+advs |> mutate(FLAG = case_when(AVAL > 130 ~ "High", AVAL <= 130 ~ 0))  # Can't combine <character> and <double>
+
+advs |> mutate(FLAG = case_when(AVAL > 130 ~ "High",
+                                AVAL <= 130 ~ "Normal",
+                                .default = NA_character_))
+
+# The FIRST true condition wins, so order matters
+tibble(AGE = c(10, 30, 70)) |>
+  mutate(AGEGR1 = case_when(AGE >= 18 ~ "18-64",
+                            AGE >= 65 ~ ">=65",       # never reached!
+                            .default = "<18"))
+
+tibble(AGE = c(10, 30, 70)) |>
+  mutate(AGEGR1 = case_when(AGE >= 65 ~ ">=65",
+                            AGE >= 18 ~ "18-64",
+                            .default = "<18"))
+```
+
 ## ✅ 2. Common Errors in `tidyr`
 
 | **Error** | **Cause** | **How to Avoid** |
-|-----------------|---------------------------------------|-----------------|
+|----|----|----|
 | `pivot_longer()` fails | Overwriting existing columns or wrong column specs | Use `names_to`, `values_to` explicitly |
 | `separate()` fails | Wrong separator or inconsistent data | Use `extra = "merge"` or `fill = "right"` |
+
+### Examples
+
+```{r}
+# pivot_wider(): duplicate records create list-columns
+vs_long <- tibble(
+  USUBJID = c("01-001", "01-001", "01-001"),
+  PARAMCD = c("SYSBP", "SYSBP", "DIABP"),
+  AVAL    = c(120, 124, 80)
+)
+
+vs_long |> pivot_wider(names_from = PARAMCD, values_from = AVAL)  # Warning: values not uniquely identified
+
+# Find the duplicates
+vs_long |> count(USUBJID, PARAMCD) |> filter(n > 1)
+
+# Decide explicitly how to combine them
+vs_long |> pivot_wider(names_from = PARAMCD, values_from = AVAL, values_fn = mean)
+```
+
+```{r}
+# pivot_longer(): columns of different types cannot be stacked
+wide <- tibble(USUBJID = "01-001", HEIGHT = 170, RACE = "ASIAN")
+
+wide |> pivot_longer(-USUBJID)                                       # Can't combine <double> and <character>
+wide |> pivot_longer(-USUBJID, values_transform = as.character)
+```
+
+```{r}
+# separate() is superseded. The newer functions give clearer errors.
+bp <- tibble(BP = c("120/80", "135/85", "140"))
+
+bp |> separate_wider_delim(BP, delim = "/", names = c("SYSBP", "DIABP"))   # Error: expected 2 pieces
+bp |> separate_wider_delim(BP, delim = "/", names = c("SYSBP", "DIABP"),
+                           too_few = "align_start")
+```
 
 ## ✅ 3. Date Manipulation Errors
 
 | **Error** | **Cause** | **How to Avoid** |
-|------------------|------------------------------------|------------------|
+|----|----|----|
 | `as.Date()` returns `NA` | Wrong format | Use correct `format` string (e.g., `"%d-%b-%Y"`) |
 | Time zones issues | Inconsistent date-time zone across sites | Use `lubridate::with_tz()` |
 | Arithmetic on factors | Dates stored as character or factor | Always convert: `as.Date(as.character(x))` |
+
+### Examples
+
+```{r}
+library(lubridate)
+
+# Non-standard format
+as.Date("15-JAN-2024")                          # character string is not in a standard unambiguous format
+as.Date("15-JAN-2024", format = "%d-%b-%Y")     # %b depends on an English locale
+
+# lubridate warns you about values it cannot parse
+ymd(c("2024-01-15", "2024-13-01", "2024-01"))   # Warning: 2 failed to parse
+```
+
+### Partial Dates (ISO 8601)
+
+SDTM `--DTC` variables often contain partial dates such as `"2024-03"`. Converting them is **imputation**, and imputation rules must come from the SAP.
+
+```{r}
+dtc <- c("2024-03-15", "2024-03", "2024", "")
+
+ymd(dtc)                     # partial dates become NA
+ymd(dtc, truncated = 2)      # missing parts filled with 01. This is imputation!
+
+# For ADaM work, use admiral, which records the imputation flag
+# admiral::derive_vars_dt(..., highest_imputation = "M", date_imputation = "first")
+```
+
+### Numeric Dates from SAS and Excel
+
+```{r}
+sas_date <- 23390                                 # 2024-01-15 in SAS
+as.Date(sas_date)                                 # wrong: R counts from 1970-01-01
+as.Date(sas_date, origin = "1960-01-01")          # correct
+
+excel_date <- 45306                               # 2024-01-15 in Excel
+as.Date(excel_date, origin = "1899-12-30")
+```
+
+Note: `haven::read_sas()` converts SAS dates for you. The origin problem appears when dates arrive as plain numbers (CSV exports, Excel).
+
+### Study Day: There Is No Day 0
+
+```{r}
+ae_dates <- tibble(
+  USUBJID = "01-001",
+  TRTSDT  = ymd("2024-01-10"),
+  ASTDT   = ymd(c("2024-01-08", "2024-01-10", "2024-01-12"))
+)
+
+ae_dates |>
+  mutate(
+    WRONG_DY = as.numeric(ASTDT - TRTSDT),                       # -2, 0, 2
+    ASTDY    = as.numeric(ASTDT - TRTSDT) + (ASTDT >= TRTSDT)    # -2, 1, 3
+  )
+```
 
 ## ✅ 4. File & Dataset Naming Errors
 
@@ -119,11 +593,71 @@ step2 <- filter(step1, age == "Alice")
 | `File not found`   | Typos or incorrect path | Use `here::here()` |
 | Invalid characters | \`: \* ? \< \>          | \` in file names   |
 
+### Examples
+
+```{r}
+# Check before you read
+file.exists(here::here("data", "dm.sas7bdat"))
+list.files(here::here("data"))
+
+# Where is R looking?
+getwd()
+```
+
+```{r}
+library(haven)
+
+# Reading SAS datasets
+dm_sas <- read_sas(here::here("data", "dm.sas7bdat"))
+
+# Special characters (e.g. é, ü in site or investigator names) look wrong
+dm_sas <- read_sas(here::here("data", "dm.sas7bdat"), encoding = "latin1")
+```
+
+```{r}
+# XPT version 5 (FDA submission) rules:
+#   variable names <= 8 characters, labels <= 40, character values <= 200
+demo_xpt <- tibble(USUBJID = "01-001", TRTEMFLAG = "Y")
+
+names(demo_xpt)[nchar(names(demo_xpt)) > 8]     # find names that are too long
+
+write_xpt(demo_xpt, tempfile(fileext = ".xpt"), version = 5)   # fails: name longer than 8
+```
+
 ## ✅ 5. Function Writing Errors
 
 | **Error** | **Cause** | **How to Avoid** |
-|------------------------|------------------------|------------------------|
+|----|----|----|
 | Scope issues (`object not found`) | Referencing global variables inside function | Pass variables as arguments |
+
+### More Function Writing Errors
+
+| **Error** | **Cause** | **How to Avoid** |
+|:---|:---|:---|
+| `argument "x" is missing, with no default` | Function called without a required argument | Give defaults or check with `missing()` |
+| `unused argument` | Misspelled argument name, or a masked function | Check `args(fun)` |
+| Function returns the wrong thing | Last evaluated line is returned | Use an explicit `return()` when logic branches |
+| Cryptic error deep inside the function | No input checks | Validate inputs at the top with `stop()` |
+
+```{r}
+calc_bmi <- function(weight_kg, height_cm) {
+  # Validate inputs first, with messages a user can act on
+  if (!is.numeric(weight_kg) || !is.numeric(height_cm)) {
+    stop("`weight_kg` and `height_cm` must be numeric.", call. = FALSE)
+  }
+  bad <- which(height_cm <= 0)
+  if (length(bad) > 0) {
+    warning(length(bad), " non-positive height(s) set to NA.", call. = FALSE)
+    height_cm[bad] <- NA
+  }
+  weight_kg / (height_cm / 100)^2
+}
+
+calc_bmi(70, 175)
+calc_bmi("70", 175)
+calc_bmi(c(70, 80), c(175, 0))
+calc_bmi(70)                 # argument "height_cm" is missing, with no default
+```
 
 ## Your Turn 02
 
@@ -163,6 +697,62 @@ calculate_mean(vector = 1:100)
 | Sorting         | Blanks last      | Blanks first   | Set locale to "C"   |
 | Variable Labels | Automatic        | Attributes     | `labelled` package  |
 
+### More Clinical Data Pitfalls
+
+| **Issue** | **SAS Approach** | **R Pitfall** | **Solution** |
+|:---|:---|:---|:---|
+| First/last record | `first.` / `last.` | No built-in flags | `row_number()` with `.by`, or `slice_head()` / `slice_tail()` |
+| Carry forward (LOCF) | `RETAIN` | `fill()` without grouping leaks values across subjects | `group_by(USUBJID)` before `fill()` |
+| Inconsistent text | `upcase(strip(x))` | `"M"`, `" M"` and `"m"` are all different | `str_to_upper(str_trim(x))` |
+| Zero counts in tables | `PRELOADFMT` / `COMPLETETYPES` | `count()` drops categories with 0 subjects | Use factors with all levels and `.drop = FALSE` |
+| Counting subjects | `NODUPKEY` | `n()` counts records (events), not subjects | `n_distinct(USUBJID)` |
+| Labels lost | Labels stay with data | Some operations drop attributes | Re-apply labels at the end, check with `labelled::var_label()` |
+
+```{r}
+# first. / last. equivalents
+advs |>
+  arrange(USUBJID, AVISITN) |>
+  mutate(FIRSTFL = row_number() == 1,
+         LASTFL  = row_number() == n(),
+         .by = USUBJID)
+
+advs |> slice_tail(n = 1, by = USUBJID)
+```
+
+```{r}
+# LOCF: fill() without grouping carries 01-001's value into 01-002!
+locf <- tibble(
+  USUBJID = c("01-001", "01-002", "01-002"),
+  AVISITN = c(1, 0, 1),
+  AVAL    = c(120, NA, 130)
+)
+
+locf |> fill(AVAL)                                       # WRONG
+locf |> group_by(USUBJID) |> fill(AVAL) |> ungroup()    # RIGHT
+```
+
+```{r}
+# Messy text values
+sex <- c("M", "m", " M", "F ")
+table(sex)
+table(str_to_upper(str_trim(sex)))
+```
+
+```{r}
+# Categories with zero subjects disappear from tables
+ae_sev <- tibble(USUBJID = c("01-001", "01-002", "01-002"),
+                 AESEV   = c("MILD", "MILD", "MILD"))
+
+ae_sev |> count(AESEV)
+
+ae_sev |>
+  mutate(AESEV = factor(AESEV, levels = c("MILD", "MODERATE", "SEVERE"))) |>
+  count(AESEV, .drop = FALSE)
+
+# Events vs subjects
+ae_sev |> summarise(n_events = n(), n_subjects = n_distinct(USUBJID))
+```
+
 ## Your Turn 03
 
 ```{r}
@@ -172,6 +762,21 @@ round_v2 <- \(x, digits = 0, eps = .Machine$double.eps) round(x + x * eps, digit
 
 round_v2(....) 
 ```
+
+::: {.callout-tip collapse="true"}
+## Solution: Your Turn 03
+
+``` r
+round(c(0.5, 1.5, 2.5, 3.5))       # 0 2 2 4  -> "round half to even"
+round_v2(c(0.5, 1.5, 2.5, 3.5))    # 1 2 3 4  -> SAS-style "round half up"
+
+round(2.675, 2)                    # 2.67  (2.675 is stored as 2.67499999...)
+round_v2(2.675, 2)                 # 2.68
+
+# Ready-made alternative
+janitor::round_half_up(2.5)
+```
+:::
 
 ```{r}
 # Force English/ASCII sorting so blanks behave like in SAS
@@ -230,6 +835,24 @@ our_data |> select(ends_with("BP"), SUBJECT)
 # ?select
 ```
 
+5.  Name columns explicitly. Never select or rename by position
+
+```{r}
+# Fragile: breaks silently if the column order changes
+our_data |> select(1:3)
+
+# Robust
+our_data |> select(SUBJECT, AGE, SEX)
+```
+
+6.  Write comments that explain **why**, not what
+
+```{r}
+# Bad:  filter AGE
+# Good: exclude screen failures per SAP section 9.2
+our_data |> filter(AGE > 20)
+```
+
 ### Validation Checks
 
 ```{r}
@@ -240,6 +863,54 @@ stopifnot(!any(duplicated(raw_dm$usubjid)))
 nrow(raw_dm) > 0
 
 is.null(raw_dm)
+```
+
+### More Validation Checks
+
+```{r}
+# 1. Reusable key check
+check_unique_key <- function(data, ...) {
+  dups <- data |> count(...) |> filter(n > 1)
+  if (nrow(dups) > 0) {
+    stop(nrow(dups), " duplicate key(s) found.", call. = FALSE)
+  }
+  invisible(data)
+}
+
+adsl |> check_unique_key(USUBJID)
+adae |> check_unique_key(USUBJID)       # fails: 01-001 has 2 AEs
+
+# 2. Required variables exist
+required <- c("USUBJID", "TRT01A", "SAFFL")
+missing_vars <- setdiff(required, names(adsl))
+if (length(missing_vars) > 0) {
+  stop("Missing variables: ", paste(missing_vars, collapse = ", "), call. = FALSE)
+}
+
+# 3. Controlled terminology
+stopifnot(all(adsl$TRT01A %in% c("Placebo", "Drug A")))
+
+# 4. Ranges make sense
+stopifnot(all(advs$AVAL > 0, na.rm = TRUE))
+
+# 5. Missing values per column
+colSums(is.na(advs))
+```
+
+### Double Programming (QC) Comparisons
+
+In clinical work, a production dataset is often checked against an independent QC dataset. This is R's version of `PROC COMPARE`.
+
+```{r}
+prod <- tibble(USUBJID = c("01-001", "01-002"), AGE = c(34, 51))
+qc   <- tibble(USUBJID = c("01-001", "01-002"), AGE = c(34, 50))
+
+identical(prod, qc)            # TRUE or FALSE only
+all.equal(prod, qc)            # short description of differences
+waldo::compare(prod, qc)       # readable differences
+
+# install.packages("diffdf")
+diffdf::diffdf(prod, qc, keys = "USUBJID")   # closest to PROC COMPARE
 ```
 
 ## SAS-to-R Transition Guide
@@ -253,6 +924,26 @@ table(raw_dm$race)
 # SAS: KEEP/DROP → R:
 select(raw_dm, usubjid, age, sex)
 ```
+
+### SAS to R Quick Lookup
+
+| **SAS** | **R (tidyverse)** | **Common Mistake** |
+|:---|:---|:---|
+| `PROC SORT` | `arrange()` | Forgetting that `arrange()` does not remove duplicates |
+| `PROC SORT NODUPKEY` | `distinct(..., .keep_all = TRUE)` | Leaving out `.keep_all = TRUE` and losing columns |
+| `PROC MEANS` | `summarise()` | Forgetting `na.rm = TRUE` |
+| `PROC FREQ` | `count()` | Counting records instead of subjects |
+| `PROC TRANSPOSE` | `pivot_wider()` / `pivot_longer()` | Duplicate ID rows create list-columns |
+| `PROC SQL` | `dplyr` verbs or `sqldf` | Join without `by` |
+| `PROC COMPARE` | `diffdf::diffdf()` | Using `==` on whole data frames |
+| `PROC CONTENTS` | `str()`, `glimpse()`, `labelled::look_for()` | Missing labels after reading CSV |
+| `MERGE` with `BY` | `left_join()` / `full_join()` | SAS MERGE is not exactly any one R join |
+| `IF/ELSE IF` | `case_when()` | Wrong order of conditions |
+| `first.` / `last.` | `row_number()` with `.by` | Data not sorted first |
+| `RETAIN` | `lag()`, `cumsum()`, `fill()` | Forgetting to group by subject |
+| `FORMAT` | `factor()` with labels | Alphabetical factor levels |
+| `%MACRO` | `function()` | Using global variables inside functions |
+| `LENGTH` | (not needed) | Forgetting XPT limits at export |
 
 ### Your Turn 05
 
@@ -274,12 +965,52 @@ gap |> filter(year = "1952")
 filter(df3, sex == "Male") 
 ```
 
+```{r}
+# Always check the actual values before filtering
+unique(df3$sex)
+levels(df3$sex)
+```
+
+```{r}
+# 1. Converting factors to numbers returns level codes, NOT values
+dose <- factor(c("10", "20", "5"))
+as.numeric(dose)                    # 1 2 3  WRONG
+as.numeric(as.character(dose))      # 10 20 5
+
+# 2. Adding a value that is not a level
+arm <- factor(c("Placebo", "Drug A"))
+arm[3] <- "Drug B"                  # Warning: invalid factor level, NA generated
+arm
+
+# 3. Alphabetical order is rarely the order you want in a table
+factor(c("Low", "Medium", "High"))
+factor(c("Low", "Medium", "High"), levels = c("Low", "Medium", "High"))
+
+# 4. Unused levels survive filtering
+sev <- factor(c("MILD", "SEVERE"))
+levels(sev[sev == "MILD"])
+droplevels(sev[sev == "MILD"])
+```
+
 ## **Assuming Variable Order is Maintained**
 
 ```{r}
 our_data |> 
   mutate(USUBJID = str_c(STUDYID, SITEID, sep="-")) |> 
   select(USUBJID, everything())
+```
+
+```{r}
+# relocate() moves columns without dropping any
+our_data |>
+  mutate(USUBJID = str_c(STUDYID, SITEID, sep = "-")) |>
+  relocate(USUBJID, .after = STUDYID)
+
+# Set the final order explicitly from a spec before export
+spec_order <- c("STUDYID", "USUBJID", "SITEID", "AGE", "SEX")
+our_data |>
+  mutate(USUBJID = str_c(STUDYID, SITEID, sep = "-")) |>
+  select(any_of(spec_order))
 ```
 
 ## **Using `== NA` Instead of `is.na()`**
@@ -289,3 +1020,259 @@ filter(our_data, AGE == NA | AGE == "")  # Always returns FALSE
 
 filter(our_data, is.na(AGE))
 ```
+
+```{r}
+# NA inside if()
+x <- NA
+if (x > 5) print("High")             # missing value where TRUE/FALSE needed
+if (!is.na(x) && x > 5) print("High")
+
+# Surprising results with all-missing data
+mean(c(NA, NA), na.rm = TRUE)        # NaN
+max(c(NA, NA), na.rm = TRUE)         # -Inf with a warning
+
+# %in% matches NA, == does not
+c(NA, 1) == NA
+c(NA, 1) %in% NA
+
+# haven reads SAS character missing as "", not NA
+tibble(RACE = c("ASIAN", "", NA)) |>
+  mutate(RACE = na_if(RACE, ""))
+```
+
+## Handling Errors in Your Own Code
+
+So far we have **fixed** errors. In production programs you also need to **catch** them, so one bad file does not stop a whole batch run, and so the log tells you exactly what failed.
+
+### `try()`
+
+```{r}
+res <- try(log("a"), silent = TRUE)
+
+inherits(res, "try-error")           # TRUE: something went wrong
+```
+
+### `tryCatch()`
+
+```{r}
+result <- tryCatch(
+  {
+    log(-1)
+  },
+  warning = function(w) {
+    message("Warning caught: ", conditionMessage(w))
+    NA
+  },
+  error = function(e) {
+    message("Error caught: ", conditionMessage(e))
+    NA
+  },
+  finally = {
+    message("Finished.")
+  }
+)
+
+result
+```
+
+### Practical Example: Reading Many Domains
+
+```{r}
+read_domain <- function(path) {
+  tryCatch(
+    haven::read_sas(path),
+    error = function(e) {
+      warning("Could not read ", basename(path), ": ", conditionMessage(e), call. = FALSE)
+      NULL
+    }
+  )
+}
+
+paths <- here::here("data", c("dm.sas7bdat", "ae.sas7bdat", "does_not_exist.sas7bdat"))
+domains <- purrr::map(paths, read_domain)
+names(domains) <- basename(paths)
+
+# Which domains failed?
+names(purrr::keep(domains, is.null))
+```
+
+### `purrr::safely()` and `purrr::possibly()`
+
+```{r}
+safe_log <- purrr::safely(log)
+safe_log(10)
+safe_log("a")
+
+# Return a default value instead of an error
+purrr::map_dbl(list(10, "a", 100), purrr::possibly(log, otherwise = NA_real_))
+```
+
+### Raising Your Own Errors and Warnings
+
+```{r}
+check_adsl <- function(data) {
+  if (!"USUBJID" %in% names(data)) {
+    stop("ADSL has no USUBJID column.", call. = FALSE)
+  }
+  if (anyDuplicated(data$USUBJID) > 0) {
+    warning("ADSL has duplicate USUBJID values.", call. = FALSE)
+  }
+  message("ADSL check passed: ", nrow(data), " subjects.")
+  invisible(data)
+}
+
+check_adsl(adsl)
+check_adsl(adae)
+```
+
+| **Do** | **Don't** |
+|:---|:---|
+| Catch errors where you can recover (skip a file, use a default) | Wrap the whole program in `tryCatch()` and hide every problem |
+| Write messages that say what failed and what to check | Use `suppressWarnings()` without knowing what warning you are hiding |
+| Fail early with `stop()` when data is unusable | Let wrong data flow quietly into tables and listings |
+
+## Your Turn 06
+
+Write a function `safe_mean()` that:
+
+1.  Returns the mean (ignoring `NA`) when the input is numeric.
+2.  Gives an error with a clear message when the input is character.
+3.  Gives a warning and returns `NA` when every value is `NA`.
+
+```{r}
+safe_mean <- function(x) {
+  # your code here
+}
+
+safe_mean(c(1, 2, NA))
+safe_mean(c("a", "b"))
+safe_mean(c(NA_real_, NA_real_))
+```
+
+::: {.callout-tip collapse="true"}
+## Solution: Your Turn 06
+
+``` r
+safe_mean <- function(x) {
+  if (!is.numeric(x)) {
+    stop("`x` must be numeric, not ", class(x)[1], ".", call. = FALSE)
+  }
+  if (all(is.na(x))) {
+    warning("All values are NA; returning NA.", call. = FALSE)
+    return(NA_real_)
+  }
+  mean(x, na.rm = TRUE)
+}
+```
+:::
+
+## Error Message Quick Reference
+
+| **Error / Warning** | **Likely Cause** | **Fix** |
+|:---|:---|:---|
+| `could not find function "x"` | Package not loaded, or typo | `library()`, check spelling and case |
+| `there is no package called 'x'` | Package not installed | `install.packages("x")` |
+| `object 'x' not found` | Object not created, typo, wrong case, or column does not exist | `ls()`, `names(df)` |
+| `unexpected symbol` / `unexpected numeric constant` | Missing comma, operator or bracket | Check the line just before the position shown |
+| `unexpected input` | Curly quotes or odd characters pasted in | Retype the quotes in RStudio |
+| `unexpected '}'` or `')'` | Unbalanced brackets | Use RStudio bracket highlighting, Ctrl + I to reindent |
+| `non-numeric argument to binary operator` | Maths on character data | `as.numeric()` after checking values |
+| `NAs introduced by coercion` | Some text cannot become a number | Find bad values before converting |
+| `subscript out of bounds` | Index larger than the object | Check `length()` / `nrow()` |
+| `$ operator is invalid for atomic vectors` | `$` used on a vector | Use `x["name"]` |
+| `undefined columns selected` | Wrong column name in `df[ , ]` | `names(df)` |
+| `arguments imply differing number of rows` | Vectors of different length in `data.frame()` | Make lengths equal |
+| `the condition has length > 1` | Vector passed to `if()` | `if_else()` or `case_when()` |
+| `missing value where TRUE/FALSE needed` | `NA` passed to `if()` | Check `is.na()` first |
+| `argument "x" is missing, with no default` | Required argument not supplied | Supply it or add a default |
+| `unused argument` | Wrong argument name or masked function | `args(fun)`, use `pkg::fun()` |
+| `cannot open file ... No such file or directory` | Wrong path or file name | `file.exists()`, `here::here()` |
+| `character string is not in a standard unambiguous format` | Date format not recognised | Give `format =` or use lubridate |
+| `Can't combine <character> and <double>` | Mixed types in `if_else()`, `case_when()`, `bind_rows()` | Make all outputs the same type |
+| `` `x` must be size n or 1, not m `` | `mutate()` result has wrong length | Use `first()` or summarise first |
+| `Detected an unexpected many-to-many relationship` | Duplicate keys on both sides of a join | Check keys with `count()` |
+| `Values are not uniquely identified` | Duplicate rows in `pivot_wider()` | Find duplicates, use `values_fn` |
+| `cannot allocate vector of size ...` | Out of memory | `rm()`, `gc()`, read only needed columns |
+
+## Debugging Checklist and Getting Help
+
+### A Five-Step Routine
+
+1.  **Read** the full message, bottom line first.
+2.  **Restart** R (Ctrl + Shift + F10) and run again from the top. Many problems come from old objects in the environment.
+3.  **Isolate** the failing line: run the pipe step by step, or comment out lines from the bottom.
+4.  **Inspect** the data at that point: `glimpse()`, `str()`, `names()`, `unique()`, `summary()`.
+5.  **Search** the generic part of the message, or ask for help with a reproducible example.
+
+### Asking for Help
+
+```{r}
+# Read the help page and run its examples
+?left_join
+example(left_join)
+
+# Share a small piece of your data as code
+dput(head(advs, 3))
+
+# Create a reproducible example (copies code + output to the clipboard)
+# install.packages("reprex")
+# reprex::reprex({
+#   library(dplyr)
+#   tibble(x = 1:3) |> filter(y > 1)
+# })
+```
+
+Good places to ask: Posit Community, Stack Overflow (tag `r`), and the pharmaverse Slack for clinical R questions. Always include the full error message, a small reproducible example, and your `sessionInfo()`.
+
+## Your Turn 07: Debugging Challenge
+
+This ADSL program has **six** bugs. Some give errors, some give warnings, and some give wrong results with no warning at all. Find and fix them.
+
+```{r}
+dm_raw <- tibble(
+  usubjid = c("01-001", "01-002", "01-003", "01-004"),
+  AGE     = c("34", "71", "", "58"),
+  SEX     = c("M", "F", "f ", "M"),
+  ARM     = c("Placebo", "Drug A", "Drug A", "Placebo"),
+  RFSTDTC = c("2024-01-10", "2024-01-12", "2024-01-15", "2024-01-20")
+)
+
+adsl_chk <- dm_raw |>
+  mutate(
+    AGE    = as.numeric(AGE),
+    AGEGR1 = case_when(AGE >= 18 ~ "18-64", AGE >= 65 ~ ">=65"),
+    SEX    = if (SEX == "M") "Male" else "Female",
+    TRTSDT = as.Date(RFSTDTC, format = "%d-%m-%Y")
+  ) |>
+  filter(ARM == c("Placebo", "Drug A")) |>
+  select(USUBJID, AGE, AGEGR1, SEX, TRTSDT)
+
+adsl_chk
+```
+
+::: {.callout-tip collapse="true"}
+## Solution: Your Turn 07
+
+| **Bug** | **Type** | **Fix** |
+|:---|:---|:---|
+| `if()` used on a whole column | Error | `if_else()` |
+| `case_when()` order: 71 becomes `"18-64"` | Silent wrong result | Put `AGE >= 65` first |
+| Wrong date format gives `NA` | Silent wrong result | `format = "%Y-%m-%d"` |
+| `==` instead of `%in%` drops 2 subjects | Silent wrong result | `ARM %in% c("Placebo", "Drug A")` |
+| `"f "` is not cleaned, so it is labelled wrongly | Silent wrong result | `str_to_upper(str_trim(SEX))` |
+| `USUBJID` does not exist (it is `usubjid`) | Error | `rename(USUBJID = usubjid)` |
+
+``` r
+adsl_chk <- dm_raw |>
+  rename(USUBJID = usubjid) |>
+  mutate(
+    AGE    = as.numeric(na_if(AGE, "")),
+    AGEGR1 = case_when(AGE >= 65 ~ ">=65", AGE >= 18 ~ "18-64"),
+    SEX    = str_to_upper(str_trim(SEX)),
+    SEX    = if_else(SEX == "M", "Male", "Female"),
+    TRTSDT = as.Date(RFSTDTC, format = "%Y-%m-%d")
+  ) |>
+  filter(ARM %in% c("Placebo", "Drug A")) |>
+  select(USUBJID, AGE, AGEGR1, SEX, TRTSDT)
+```
+:::
