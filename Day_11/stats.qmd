@@ -1,0 +1,811 @@
+---
+title: "Basics of Statistics"
+author: "R Trainer: Bishwas Adhikari (linkedin.com/in/bishay971)"
+copyright: "© 2025. Unauthorized distribution or reuse prohibited."
+format: html
+editor: visual
+---
+
+# Basics of Statistics
+
+## Load
+
+```{r}
+options(scipen = 999)
+
+library(tidyverse)
+# install.packages(c("e1071", "corrplot"))
+library(e1071)
+library(corrplot)
+
+get_data("stats")
+```
+
+# Variable
+
+## Variable
+
+Any characteristic, number, or quantity that can be measured or counted.
+
+Age, sex, country, birth date etc are examples of variables.
+
+## Types of Variables
+
+### Categorical
+
+The variables which have distinct categories according to some characteristics or attribute.
+
+- Nominal variable has two or more categories, without any implied ordering.
+  - Gender - Male, Female
+  - Marital Status - Unmarried, Married, Divorcee
+- Ordinal variable has two or more categories, with clear ordering.
+  - Scale - Strongly Disagree, Disagree, Neutral, Agree, Strongly Agree
+  - Rating - Very low, Low, Medium, High, Very High
+
+### Numerical
+
+The variables that can be counted or measured.
+
+- Discrete variables are countable in a finite amount of time.
+  - No of hospital visits, Dose per day, IQ score
+- Continuous variables are measurable that takes any value within a range (infinite).
+  - Measurements in height, weight, temperature etc
+
+## Variables in Clinical Data
+
+### Examples
+
+| **Type**   | **Clinical Example**                 | **Stored in R as** |
+|:-----------|:-------------------------------------|:-------------------|
+| Nominal    | `SEX`, `RACE`, `TRT`                 | character / factor |
+| Ordinal    | `AESEV` (MILD \< MODERATE \< SEVERE) | ordered factor     |
+| Discrete   | Number of AEs, number of visits      | integer / numeric  |
+| Continuous | `AGE`, `WEIGHT`, `SBP`               | numeric (double)   |
+
+### Data
+
+```{r}
+trial <- tibble(
+  USUBJID = str_c("S", 101:120),
+  TRT     = factor(rep(c("Placebo", "Drug A"), each = 10), levels = c("Placebo", "Drug A")),
+  SEX     = c("F","M","M","F","F","M","F","M","F","M", "M","F","F","M","F","M","F","F","M","F"),
+  AGE     = c(45,52,61,38,70,55,49,63,58,41, 50,47,66,59,72,44,53,60,39,57),
+  WEIGHT  = c(62,80,77,58,66,85,60,74,69,90, 71,64,59,82,63,88,67,61,79,65),
+  SBPCHG  = c(-2,1,-4,0,-3,2,-1,-5,1,-2, -8,-12,-6,-10,-9,-14,-7,-11,-5,-13)
+)
+
+glimpse(trial)
+```
+
+### Ordinal in R
+
+```{r}
+aesev <- c("MILD", "SEVERE", "MODERATE", "MILD")
+
+aesev_f <- factor(aesev, levels = c("MILD", "MODERATE", "SEVERE"), ordered = TRUE)
+aesev_f
+
+aesev_f > "MILD"   # order has meaning
+```
+
+# Descriptive Statistics
+
+## Measure of Central Tendency
+
+### About
+
+It describes a whole set of data with a single value that represents the centre of its distribution.
+
+- Mean: the sum of the observations divided by the sample size.
+- Median: the middle value of the ordered data. If n is even, median = average of the two middle values.
+- Mode: the value that occurs most frequently in a dataset.
+
+### Mean & Median
+
+```{r}
+age <- c(54, 54, 54, 55, 56, 57, 57, 58, 58, 60, 60)
+
+mean(age)
+median(age)
+```
+
+### Mode
+
+```{r}
+# R has no built-in function for the statistical mode
+tibble(age) |>
+  count(age, sort = TRUE) |>
+  filter(n == max(n)) |>
+  pull(age)
+```
+
+### Missing Values
+
+```{r}
+age_na <- c(54, 55, NA, 60)
+
+mean(age_na)                 # NA
+mean(age_na, na.rm = TRUE)   # ignore missing
+```
+
+### When to use?
+
+| Measure | Use When |
+|--------------|----------------------------------------------------------|
+| Mean | There are no extreme values (outliers) in the data. |
+| Median | Data is skewed, or the data is ordinal (e.g. Very low, Low, Medium, High). |
+| Mode | Data is nominal (unordered categories). |
+
+## Effect of Outliers
+
+Length of hospital stay (days) for 10 patients:
+
+```{r}
+los <- c(2, 3, 3, 4, 4, 5, 5, 6, 7, 30)
+
+mean(los)
+median(los)
+```
+
+- One patient stayed **30 days** and pulled the mean up
+- The median stays in the middle of the data
+
+## Your Turn 01
+
+A nurse recorded the systolic blood pressure readings (mmHg) of 10 patients during a routine check-up:
+
+1.  Calculate the average blood pressure.
+2.  Find the central reading for blood pressure.
+3.  Identify the most common blood pressure reading.
+
+```{r}
+sbp <- c(120, 135, 118, 120, 142, 128, 120, 135, 150, 118)
+
+# 1
+.....(sbp)
+
+# 2
+.....(sbp)
+
+# 3
+tibble(sbp) |>
+  count(...., sort = TRUE) |>
+  filter(.....) |>
+  pull(....)
+
+```
+
+## Measure of Dispersion
+
+### About
+
+It refers to the spread or dispersion of scores.
+
+| Measure | Description |
+|-----------------|-------------------------------------------------------|
+| Range | Maximum value − Minimum value. Simple but heavily influenced by outliers. |
+| Quartiles | Divide ordered data into four equal parts: Q1 (25th), Q2 (median), Q3 (75th). |
+| IQR | Q3 − Q1. Spread of the middle 50% of data. Robust to outliers. |
+| Variance | Σ (x − mean)² / (n − 1). Average of squared differences from the mean. |
+| Standard Deviation | √Variance. Spread of data about the mean (same unit as the data). |
+
+Values outside **Q1 − 1.5×IQR** or **Q3 + 1.5×IQR** are often flagged as outliers.
+
+### Range
+
+```{r}
+range(age)          # min and max
+diff(range(age))    # range as one number
+```
+
+### Quartiles
+
+```{r}
+quantile(age)
+quantile(age, probs = c(0.25, 0.5, 0.75))
+IQR(age)
+```
+
+### Var & SD
+
+```{r}
+var(age)
+sd(age)
+```
+
+### Outliers
+
+```{r}
+q1 <- quantile(los, 0.25)
+q3 <- quantile(los, 0.75)
+
+lower <- q1 - 1.5 * IQR(los)
+upper <- q3 + 1.5 * IQR(los)
+
+los[los < lower | los > upper]
+```
+
+### Boxplot
+
+```{r}
+ggplot(tibble(los), aes(x = los)) +
+  geom_boxplot(fill = "lightblue") +
+  labs(x = "Length of stay (days)") +
+  theme_classic()
+```
+
+## Your Turn 02
+
+Use the `student` dataset:
+
+1.  Calculate the range of exam_score. How spread out are the scores?
+2.  Find the IQR for study_hours. What does this tell you about the middle 50% of students?
+3.  Find the 25th percentile (Q1), median (Q2), and 75th percentile (Q3) for study_hours.
+4.  Compute the SD of sleep_hours. Is sleep duration consistent or highly variable across students?
+5.  Which variable has the highest variability (study_hours, exam_score, or sleep_hours)? Use SD to justify your answer.
+6.  Are there outliers in exam_score?
+
+```{r}
+glimpse(student) # run this to see column names
+```
+
+```{r}
+# 1
+range(student$......)
+diff(range(student$......))
+
+# 2
+.....(student$study_hours)
+
+# 3
+quantile(student$......, probs = c(...., ...., ....))
+
+# 4
+....(student$...)
+
+# 5
+sd(......)
+sd(......)
+sd(......)
+
+# 6 Outside Q1 − 1.5×IQR or Q3 + 1.5×IQR
+q1 <- quantile(student$exam_score, ....)
+q3 <- quantile(student$exam_score, ....)
+iqr_range <- IQR(student$exam_score)
+
+student$exam_score[...... < .... - 1.5 * iqr_range |
+                   ..... > .... + 1.5 * iqr_range]
+
+```
+
+## Summary Statistics
+
+### summary()
+
+```{r}
+summary(trial$AGE)
+```
+
+### By Group
+
+```{r}
+trial |>
+  group_by(TRT) |>
+  summarise(
+    n      = n(),
+    Mean   = mean(AGE),
+    SD     = sd(AGE),
+    Median = median(AGE),
+    Q1     = quantile(AGE, 0.25),
+    Q3     = quantile(AGE, 0.75),
+    Min    = min(AGE),
+    Max    = max(AGE)
+  )
+```
+
+### Categorical
+
+```{r}
+trial |>
+  count(TRT, SEX) |>
+  group_by(TRT) |>
+  mutate(pct = round(n / sum(n) * 100, 1))
+```
+
+### Clinical Use
+
+| **Variable Type** | **Statistics in a Demographics Table** |
+|:------------------|:---------------------------------------|
+| Continuous        | n, Mean (SD), Median, Q1–Q3, Min–Max   |
+| Categorical       | n (%) in each category                 |
+
+## Your Turn 03
+
+Using the `trial` dataset:
+
+1.  Calculate n, mean, SD, median, min and max of `WEIGHT` for each `TRT`.
+2.  Calculate the number and percentage of subjects by `SEX` (all subjects together).
+
+```{r}
+# 1
+trial |>
+  group_by(....) |>
+  summarise(
+    n      = ...,
+    ........
+  )
+
+# 2
+trial |>
+  count(....) |>
+  mutate(pct = round(n / sum(n) * 100, 1))
+
+```
+
+# Distribution
+
+## Shape of Data
+
+### Skewness
+
+- **Symmetric**: Mean ≈ Median (skewness ≈ 0)
+- **Right (positive) skewed**: long tail to the right, Mean \> Median (e.g. hospital stay, lab values like CRP)
+- **Left (negative) skewed**: long tail to the left, Mean \< Median
+
+| **Skewness**         | **Meaning**      |
+|:---------------------|:-----------------|
+| Between −0.5 and 0.5 | Fairly symmetric |
+| Above 1 or below −1  | Highly skewed    |
+
+```{r}
+skewness(los)       # from e1071
+skewness(trial$AGE)
+```
+
+### Kurtosis
+
+- Describes how heavy the tails are (how many extreme values)
+- High kurtosis = more outliers than a normal distribution
+
+```{r}
+kurtosis(los)
+```
+
+## Normal Distribution
+
+### About
+
+A symmetric, bell-shaped distribution where most values cluster around the mean (μ), with probabilities tapering off equally in both directions.
+
+Here, Mean = Median = Mode
+
+Example: Blood pressure measurements in a healthy adult population with Mean (μ) = 120 mmHg and Standard Deviation (σ) = 10 mmHg.
+
+### Plot
+
+```{r}
+set.seed(123)
+blood_pressure <- rnorm(n = 1000, mean = 120, sd = 10)
+
+hist(blood_pressure, breaks = 30, main = "Normal Distribution of Blood Pressure",
+     xlab = "Blood Pressure (mmHg)", col = "lightblue")
+abline(v = 120, col = "red", lwd = 2)  # Mean
+```
+
+### 68–95–99.7 Rule
+
+| **Range**   | **% of Data** | **Blood Pressure Example (μ = 120, σ = 10)** |
+|:------------|:--------------|:---------------------------------------------|
+| Mean ± 1 SD | \~68%         | 110 to 130 mmHg                              |
+| Mean ± 2 SD | \~95%         | 100 to 140 mmHg                              |
+| Mean ± 3 SD | \~99.7%       | 90 to 150 mmHg                               |
+
+### In R
+
+```{r}
+# Simulate 1000 normal values
+set.seed(123)
+bp <- rnorm(n = 1000, mean = 120, sd = 10)
+
+# Proportion within mean ± 2 SD
+mean(bp > 100 & bp < 140)
+
+# Probability that BP is below 130
+pnorm(130, mean = 120, sd = 10)
+```
+
+## Checking Normality
+
+### Histogram
+
+```{r}
+ggplot(trial, aes(x = WEIGHT)) +
+  geom_histogram(binwidth = 5, fill = "lightblue", color = "white") +
+  theme_classic()
+```
+
+### Q-Q Plot
+
+Points close to the line → data is approximately normal
+
+```{r}
+ggplot(trial, aes(sample = WEIGHT)) +
+  stat_qq() +
+  stat_qq_line() +
+  theme_classic()
+```
+
+### Shapiro-Wilk
+
+- H₀: data is normal
+- p ≥ 0.05 → no evidence against normality
+- p \< 0.05 → data is not normal
+
+```{r}
+shapiro.test(trial$WEIGHT)
+shapiro.test(los)
+```
+
+## Your Turn 04
+
+Using the `student` dataset:
+
+1.  Compare the mean and median of `exam_score`. Is it symmetric or skewed?
+2.  Calculate the skewness of `exam_score`.
+3.  Is `exam_score` normally distributed? Use a Q-Q plot and the Shapiro-Wilk test.
+
+```{r}
+# 1
+....(student$exam_score)
+....(.........)
+
+# 2
+....(student$exam_score)
+
+# 3
+ggplot(student, aes(sample = ......)) +
+  stat_qq() +
+  stat_qq_line()
+
+.......(student$exam_score)
+
+```
+
+# Correlation
+
+## Correlation
+
+### About
+
+- Measures the strength and direction of a **linear** relationship between two numeric variables
+- Value (r) is between **−1** and **+1**
+
+| **r**        | **Meaning**               |
+|:-------------|:--------------------------|
+| +1           | Perfect positive          |
+| 0.7 to 1     | Strong positive           |
+| 0.3 to 0.7   | Moderate positive         |
+| −0.3 to 0.3  | Weak / no linear relation |
+| −0.7 to −0.3 | Moderate negative         |
+| −1 to −0.7   | Strong negative           |
+
+### Plot
+
+```{r}
+ggplot(student, aes(x = study_hours, y = exam_score)) +
+  geom_point() +
+  geom_smooth(method = "lm", se = FALSE) +
+  theme_classic()
+```
+
+### cor()
+
+```{r}
+cor(student$study_hours, student$exam_score)
+
+cor(student$study_hours, student$exam_score, method = "spearman")
+```
+
+### cor.test()
+
+```{r}
+cor.test(student$study_hours, student$exam_score)
+```
+
+### Matrix
+
+```{r}
+cor_mat <- student |>
+  select(study_hours, exam_score, sleep_hours) |>
+  cor()
+
+corrplot(cor_mat, method = "number")
+```
+
+### Correlation ≠ Causation
+
+- Ice cream sales and drowning cases are correlated
+- Both go up in summer (a third variable: **temperature**)
+- A strong correlation does **not** prove that one causes the other
+- In clinical trials, **randomisation** is used to show cause and effect
+
+## Your Turn 05
+
+Using the `student` dataset:
+
+1.  Find the correlation between `sleep_hours` and `exam_score`.
+2.  Is the correlation statistically significant?
+3.  Create a scatter plot of `sleep_hours` vs `exam_score`.
+
+```{r}
+# 1
+....
+
+# 2
+........
+
+# 3
+ggplot(student, aes(x = ......, y = ......)) +
+  geom_...() +
+  geom_smooth(method = "lm", se = FALSE)
+
+```
+
+# Inferential Statistics
+
+## Population vs Sample
+
+| **Term** | **Meaning** | **Clinical Example** |
+|:---------------|:-----------------------------|:--------------------------|
+| Population | Everyone we want to draw conclusions about | All adults with hypertension |
+| Sample | The group we actually measure | 200 patients enrolled in the trial |
+| Parameter | A value for the population (μ, σ) | True mean SBP reduction |
+| Statistic | A value calculated from the sample (x̄, s) | Mean SBP reduction in our 200 patients |
+
+We use the **sample** to make conclusions (inference) about the **population**.
+
+## Hypothesis
+
+### Null vs. Alternative
+
+1.  Null Hypothesis (H₀):
+    - Default assumption (e.g., "no effect," "no difference," "no correlation").
+    - Example: "There is no correlation between study hours and exam scores (ρ = 0)."
+2.  Alternative Hypothesis (H₁):
+    - What you aim to prove (e.g., "an effect exists").
+    - Example: "There is a correlation between study hours and exam scores (ρ ≠ 0)."
+
+### Type I Error (False positive)
+
+Mistakenly concluding there's an effect/difference when there isn't.
+
+- Example: A COVID test says you're positive (rejects H₀), but you're actually negative (H₀ was true).
+- Control: Set a strict significance threshold (α = 0.05). Lower α (e.g., 0.01) reduces false alarms but makes it harder to detect real effects.
+
+### Type II Error (False negative)
+
+Failing to detect an effect/difference when one actually exists.
+
+- Example: A pregnancy test says you're negative (fails to reject H₀), but you're actually pregnant (H₁ was true).
+- Control: Increase sample size and use higher power (1 − β), aiming for ≥ 80%.
+
+### Error Summary
+
+| **Decision**          | **H₀ is True**      | **H₀ is False**            |
+|:----------------------|:--------------------|:---------------------------|
+| **Reject H₀**         | ❌ Type I Error (α) | ✅ Correct (Power = 1 − β) |
+| **Fail to Reject H₀** | ✅ Correct          | ❌ Type II Error (β)       |
+
+In a drug trial:
+
+- **Type I**: Approving a drug that does **not** work
+- **Type II**: Rejecting a drug that **does** work
+
+## Your Turn 06
+
+Write Type I or Type II for each case.
+
+**Question 1: Justice System**
+
+- A. Letting a guilty person go free: ..........
+- B. Convicting an innocent person: ..........
+
+**Question 2: Spam Filter**
+
+- A. Marking a real email as spam: ..........
+- B. Letting spam into your inbox: ..........
+
+## Standard Error
+
+### About
+
+The Standard Error (SE) measures how much a sample statistic (like a mean or correlation) would "jump around" if you repeated your study many times. It quantifies the uncertainty in your estimate.
+
+> SE = SD / √n
+
+```{r}
+# Calculate SE for exam scores
+se_exam <- sd(student$exam_score) / sqrt(length(student$exam_score))
+se_exam
+```
+
+### SD vs SE
+
+| **SD**                              | **SE**                             |
+|:------------------------------------|:-----------------------------------|
+| Spread of individual values         | Uncertainty of the mean            |
+| Does not get smaller with more data | Gets smaller as n increases        |
+| Used to **describe** data           | Used for **inference** (CI, tests) |
+
+## Confidence Interval
+
+A range of values that likely contains the true population parameter with a specified level of confidence (e.g., 95%).
+
+```{r}
+t_test_result <- t.test(student$exam_score, mu = 75)  # Test if mean ≠ 75
+t_test_result$conf.int
+```
+
+## P-Value
+
+### About
+
+The p-value quantifies the probability of observing the data (or more extreme results) if the null hypothesis were true.
+
+| P-value Range | Interpretation |
+|------------------|------------------------------------------------------|
+| p \< 0.01 | Strong evidence against H₀ (highly significant) |
+| 0.01 ≤ p \< 0.05 | Moderate evidence against H₀ (statistically significant) |
+| p ≥ 0.05 | Weak/no evidence against H₀ (not statistically significant) |
+
+### Thresholds and Significance
+
+Why α = 0.05? Arbitrary but widely accepted balance between Type I (false positive) and Type II (false negative) errors.
+
+- p \< α → **Reject H₀** (statistically significant)
+- p ≥ α → **Fail to reject H₀** (we do not "accept" H₀)
+
+### Example
+
+- Null Hypothesis (H₀): True mean = 75
+- Alternative (H₁): True mean ≠ 75
+
+```{r}
+t_test_result$p.value
+```
+
+# Statistical Tests
+
+## Steps of Hypothesis Testing
+
+1.  State the hypotheses (H₀ and H₁)
+2.  Choose the significance level (α = 0.05)
+3.  Choose the right test for your data
+4.  Calculate the test statistic and p-value in R
+5.  Decide: reject or fail to reject H₀
+6.  Interpret the result in plain words
+
+## Which Test?
+
+| **Question** | **Data** | **Test** | **R Function** |
+|:--------------------|:----------------|:----------------|:----------------|
+| Is the mean equal to a value? | 1 numeric | One-sample t-test | `t.test(x, mu = )` |
+| Do two groups have different means? | Numeric + 2 groups (normal) | Two-sample t-test | `t.test(y ~ group)` |
+| Do two groups differ (not normal)? | Numeric + 2 groups (skewed) | Wilcoxon rank-sum | `wilcox.test(y ~ group)` |
+| Are two categorical variables related? | 2 categorical | Chi-square / Fisher | `chisq.test()` / `fisher.test()` |
+| Are two numeric variables related? | 2 numeric | Correlation test | `cor.test(x, y)` |
+
+## Two-Sample t-test
+
+### Question
+
+Does Drug A reduce systolic blood pressure more than Placebo?
+
+- H₀: Mean SBP change is the **same** in both groups
+- H₁: Mean SBP change is **different**
+
+### Means
+
+```{r}
+trial |>
+  group_by(TRT) |>
+  summarise(n = n(), Mean = mean(SBPCHG), SD = sd(SBPCHG))
+```
+
+### Test
+
+```{r}
+t.test(SBPCHG ~ TRT, data = trial)
+```
+
+## Wilcoxon Test
+
+### When?
+
+- Data is **skewed** or has outliers (not normal)
+- Small sample sizes
+- Ordinal data (e.g. pain score 0–10)
+- Compares **medians / ranks** instead of means
+
+### Test
+
+```{r}
+wilcox.test(SBPCHG ~ TRT, data = trial, exact = FALSE)
+```
+
+## Chi-Square Test
+
+### Question
+
+Is the distribution of `SEX` the same in both treatment groups?
+
+- H₀: `SEX` and `TRT` are independent (no association)
+- H₁: `SEX` and `TRT` are associated
+
+### Table
+
+```{r}
+sex_trt <- table(trial$TRT, trial$SEX)
+sex_trt
+```
+
+### Test
+
+```{r}
+chisq.test(sex_trt)
+```
+
+### Fisher
+
+- Chi-square is not reliable when **expected counts \< 5** (R gives a warning)
+- Use Fisher's exact test for small samples
+
+```{r}
+fisher.test(sex_trt)
+```
+
+## Your Turn 07
+
+Using the `trial` dataset:
+
+1.  Is the mean `AGE` different between the two treatment groups? Use a t-test.
+2.  Is the mean `WEIGHT` different between the two treatment groups?
+3.  Write the conclusion for each test in one sentence.
+
+```{r}
+# 1
+t.test(.... ~ ...., data = trial)
+
+# 2
+t.test(.... ~ ...., data = trial)
+
+```
+
+Conclusion:
+
+- AGE: ....................................................
+- WEIGHT: ....................................................
+
+# Summary
+
+## SAS to R Quick Reference
+
+| **SAS**                    | **R**                                        |
+|:---------------------------|:-------------------------------------------|
+| `PROC MEANS`               | `summary()`, `mean()`, `sd()`, `summarise()` |
+| `PROC UNIVARIATE`          | `quantile()`, `skewness()`, `shapiro.test()` |
+| `PROC FREQ`                | `count()`, `table()`                         |
+| `PROC FREQ / CHISQ`        | `chisq.test()`                               |
+| `PROC FREQ / FISHER`       | `fisher.test()`                              |
+| `PROC TTEST`               | `t.test()`                                   |
+| `PROC NPAR1WAY / WILCOXON` | `wilcox.test()`                              |
+| `PROC CORR`                | `cor()`, `cor.test()`                        |
+
+## Key Takeaways
+
+- Know your variable type first: it decides the summary and the test
+- Mean for symmetric data, median for skewed data
+- SD describes the data, SE describes the uncertainty of the mean
+- Check normality before choosing a t-test or a Wilcoxon test
+- p \< 0.05 → reject H₀, but always report the estimate and its 95% CI
+- Correlation does not mean causation
