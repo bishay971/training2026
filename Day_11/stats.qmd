@@ -131,7 +131,7 @@ mean(age_na, na.rm = TRUE)   # ignore missing
 ### When to use?
 
 | Measure | Use When |
-|--------------|----------------------------------------------------------|
+|-----------------|-------------------------------------------------------|
 | Mean | There are no extreme values (outliers) in the data. |
 | Median | Data is skewed, or the data is ordinal (e.g. Very low, Low, Medium, High). |
 | Mode | Data is nominal (unordered categories). |
@@ -182,7 +182,7 @@ tibble(sbp) |>
 It refers to the spread or dispersion of scores.
 
 | Measure | Description |
-|-----------------|-------------------------------------------------------|
+|------------------|------------------------------------------------------|
 | Range | Maximum value − Minimum value. Simple but heavily influenced by outliers. |
 | Quartiles | Divide ordered data into four equal parts: Q1 (25th), Q2 (median), Q3 (75th). |
 | IQR | Q3 − Q1. Spread of the middle 50% of data. Robust to outliers. |
@@ -338,7 +338,7 @@ trial |>
 # 2
 trial |>
   count(....) |>
-  mutate(pct = round(n / sum(n) * 100, 1))
+  mutate(pct = .....(..... * 100, 1))
 
 ```
 
@@ -556,7 +556,7 @@ ggplot(student, aes(x = ......, y = ......)) +
 ## Population vs Sample
 
 | **Term** | **Meaning** | **Clinical Example** |
-|:---------------|:-----------------------------|:--------------------------|
+|:-----------------|:----------------------------|:-------------------------|
 | Population | Everyone we want to draw conclusions about | All adults with hypertension |
 | Sample | The group we actually measure | 200 patients enrolled in the trial |
 | Parameter | A value for the population (μ, σ) | True mean SBP reduction |
@@ -653,7 +653,7 @@ t_test_result$conf.int
 The p-value quantifies the probability of observing the data (or more extreme results) if the null hypothesis were true.
 
 | P-value Range | Interpretation |
-|------------------|------------------------------------------------------|
+|-------------------|-----------------------------------------------------|
 | p \< 0.01 | Strong evidence against H₀ (highly significant) |
 | 0.01 ≤ p \< 0.05 | Moderate evidence against H₀ (statistically significant) |
 | p ≥ 0.05 | Weak/no evidence against H₀ (not statistically significant) |
@@ -688,7 +688,7 @@ t_test_result$p.value
 ## Which Test?
 
 | **Question** | **Data** | **Test** | **R Function** |
-|:--------------------|:----------------|:----------------|:----------------|
+|:-------------------|:----------------|:----------------|:----------------|
 | Is the mean equal to a value? | 1 numeric | One-sample t-test | `t.test(x, mu = )` |
 | Do two groups have different means? | Numeric + 2 groups (normal) | Two-sample t-test | `t.test(y ~ group)` |
 | Do two groups differ (not normal)? | Numeric + 2 groups (skewed) | Wilcoxon rank-sum | `wilcox.test(y ~ group)` |
