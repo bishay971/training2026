@@ -1,4 +1,4 @@
-# R Trainer: Binod Jung Bogati (linkedin.com/in/bjungbogati)
+# R Trainer: Bishwas Adhikari(linkedin.com/in/bishay971)
 # copyright: © 2025. Unauthorized distribution or reuse prohibited.
 
 # load

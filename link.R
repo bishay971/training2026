@@ -14,7 +14,7 @@ gs4_deauth()
 
 training_links <- 
   read_sheet("https://docs.google.com/spreadsheets/d/1pyxgtlvdcukg0cJZyus3T6iBah-RYRFF-XOLUixSdhI/edit?gid=1881388254#gid=1881388254") |> 
-  select(link2, uid)
+  dplyr::select(link2, uid)
 
 training_links
 

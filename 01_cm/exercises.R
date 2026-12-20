@@ -27,7 +27,7 @@ rsetup::get_data("cm")
 
 
 
-# Exercise 5: Compare the mapping you proposed for exercise 4 with the mapping file given by Binod.
+# Exercise 5: Compare the mapping you proposed for exercise 4 with the mapping file given by Bishwas.
 
 
 # 

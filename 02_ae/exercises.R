@@ -1,10 +1,10 @@
-# R Trainer: Binod Jung Bogati (linkedin.com/in/bjungbogati)
+# R Trainer: Bishwas Adhikari (linkedin.com/in/bishay971)
 # copyright: © 2025. Unauthorized distribution or reuse prohibited.
 
 
 library(tidyverse)
 
-get_data("ae")
+rsetup::get_data("ae")
 
 
 # Exercise 1: Write a program to map proper formats for AESTDTC and AEENDTC from raw AE dataset. 
