@@ -1,0 +1,374 @@
+---
+title: "Sdtm.Oak"
+author: "R Trainer: Biishwas Adhikari (linkedin.com/in/bishay971)"
+copyright: "© 2025. Unauthorized distribution or reuse prohibited."
+format: html
+editor: visual
+---
+
+::: callout-note
+© 2026 Bishwas Adhikari. Unauthorized distribution or reuse prohibited.
+:::
+
+# Instructions
+
+- Open this file in RStudio inside your project `sdtm_oak_practice`.
+- Run the code **in order**, chunk by chunk (Ctrl + Shift + Enter runs a whole chunk).
+- Each step shows the **syntax** of a function and a **worked example** (already complete). Run it and look at the output.
+- Then complete **Your Turn**: write your answer in the empty chunk below the question.
+- The exercises **build on each other**: the `cm` dataset grows step by step. If something goes wrong, run the file again from the top.
+
+# Setup: Packages and Data
+
+```{r}
+# install.packages(c("sdtm.oak", "tidyverse"))   # once
+
+library(sdtm.oak)
+library(tidyverse)
+
+packageVersion("sdtm.oak")
+```
+
+```{r}
+cm_raw   <- read.csv(system.file("raw_data/cm_raw_data.csv", package = "sdtm.oak"))
+dm       <- read.csv(system.file("raw_data/dm.csv",          package = "sdtm.oak"))
+study_ct <- read.csv(system.file("raw_data/sdtm_ct.csv",     package = "sdtm.oak"))
+
+glimpse(cm_raw)
+glimpse(dm)
+```
+
+Key raw variables in `cm_raw`:
+
+| **Raw** | **Meaning** | **SDTM target** |
+|:---|:---|:---|
+| `PATNUM` | Patient number | `USUBJID` |
+| `MDRAW` | Medication name | `CMTRT` |
+| `MDIND` | Indication | `CMINDC` |
+| `MDRTE`, `DOSU`, `MDFORM` | Route, dose unit, dose form | `CMROUTE`, `CMDOSU`, `CMDOSFRM` |
+| `MDBDR` + `MDBTM` | Start date + time | `CMSTDTC` |
+| `MDEDR` + `MDETM` | End date + time | `CMENDTC` |
+| `MDPRIOR` | Started before study (1 = yes) | `CMSTRTPT`, `CMSTTPT` |
+| `MDONG` | Ongoing (1 = yes) | `CMENRTPT`, `CMENTPT` |
+
+# Step 1: `generate_oak_id_vars()`
+
+Adds three tracking columns required by all sdtm.oak functions: `oak_id`, `raw_source`, `patient_number`.
+
+**Syntax**
+
+``` r
+generate_oak_id_vars(
+  raw_dat,               # raw dataset
+  pat_var,               # name of the subject column in the raw data
+  raw_src                # label for the raw source
+)
+```
+
+## Your Turn 01
+
+1.  Check that `oak_id` is unique in `cm_raw`.
+2.  Count the records per `patient_number`. Which patient has the most medication records?
+3.  Is `patient_number` always equal to `PATNUM`?
+
+```{r}
+# Write your answer here
+
+```
+
+# Step 2: `assign_no_ct()`
+
+Maps a raw variable **directly** to an SDTM variable (no CT recoding). The first call creates the SDTM dataset: start with the topic variable (`CMTRT`).
+
+**Syntax**
+
+``` r
+assign_no_ct(
+  tgt_dat = NULL,        # SDTM dataset to add to (filled by the pipe)
+  tgt_var,               # SDTM variable to create
+  raw_dat,               # raw dataset
+  raw_var,               # raw variable to copy
+  id_vars = oak_id_vars()
+)
+```
+
+## Your Turn 02
+
+Add to `cm` with `assign_no_ct()`:
+
+1.  `CMGRPID` from raw `MDNUM`
+2.  `CMDECOD` (coded medication name) from raw `CMDECOD`
+3.  `CMDRG` and `CMDRGCD` (WHODrug name and code) from raw `CMDRG` and `CMDRGCD`
+
+```{r}
+# Write your answer here
+
+```
+
+# Step 3: `hardcode_no_ct()`
+
+Assigns a **constant** value. `raw_var` is a row selector: the value is set only where `raw_var` is not missing.
+
+**Syntax**
+
+``` r
+hardcode_no_ct(
+  tgt_dat = NULL,        # SDTM dataset to add to
+  tgt_val,               # the constant value
+  raw_dat,               # raw dataset
+  raw_var,               # row selector: rows where this is not missing
+  tgt_var,               # SDTM variable to create
+  id_vars = oak_id_vars()
+)
+```
+
+## Your Turn 03
+
+1.  Add `DOMAIN = "CM"` with `hardcode_no_ct()` (row selector: `MDRAW`).
+2.  Add `STUDYID = "test_study"` and `USUBJID = "test_study-<patient_number>"` with `mutate()`.
+3.  Check that every `USUBJID` in `cm` exists in `dm`.
+
+```{r}
+# Write your answer here
+
+```
+
+# Step 4: `assign_ct()`
+
+Maps raw values to SDTM using **controlled terminology** (e.g. raw `"Oral"` → SDTM `"ORAL"`).
+
+**Syntax**
+
+``` r
+assign_ct(
+  tgt_dat = NULL,        # SDTM dataset to add to
+  tgt_var,               # SDTM variable to create
+  raw_dat,               # raw dataset
+  raw_var,               # raw variable to recode
+  ct_spec,               # controlled terminology spec
+  ct_clst,               # codelist code, e.g. "C66729" (Route)
+  id_vars = oak_id_vars()
+)
+
+ct_map(x, ct_spec, ct_clst)   # test the recoding of a vector on its own
+```
+
+## Your Turn 04
+
+Add two more variables to `cm` using `assign_ct()` and `study_ct`:
+
+1.  `CMDOSU` (dose unit) from raw `DOSU`, codelist **C71620**
+2.  `CMDOSFRM` (dose form) from raw `MDFORM`, codelist **C66726**
+3.  Count the values of each new variable. Are they in uppercase CT format?
+
+```{r}
+# Write your answer here
+
+```
+
+# Step 5: `assign_datetime()`
+
+Converts raw date/time strings to **ISO 8601**, including partial dates (`UN`, `UNK`).
+
+**Syntax**
+
+``` r
+assign_datetime(
+  tgt_dat = NULL,        # SDTM dataset to add to
+  tgt_var,               # --DTC variable to create
+  raw_dat,               # raw dataset
+  raw_var,               # raw date (and time) variable(s)
+  raw_fmt,               # format of each raw variable, e.g. "dd mmm yyyy", "H:M"
+  raw_unk = c("UN", "UNK"),   # values meaning "unknown"
+  id_vars = oak_id_vars()
+)
+
+create_iso8601(x, .format, .na = NULL)   # convert a vector on its own
+```
+
+| **Raw**         | **ISO 8601**   | **Meaning**              |
+|:----------------|:---------------|:-------------------------|
+| `"12 Jan 2019"` | `"2019-01-12"` | complete date            |
+| `"UN Jan 2019"` | `"2019-01"`    | day unknown              |
+| `"12 UNK 2019"` | `"2019---12"`  | month unknown (day kept) |
+
+## Your Turn 05
+
+1.  Use `create_iso8601()` to convert `"UN MAR 2024"` (format `"dd mmm yyyy"`, unknown = `"UN"`). What do you get?
+2.  Add `CMENDTC` to `cm` from raw `MDEDR` (date) and `MDETM` (time), like `CMSTDTC`.
+3.  How many records have **no** end date? Why might that be?
+
+```{r}
+# Write your answer here
+
+```
+
+# Step 6: `condition_add()`
+
+Applies a mapping **only to rows that meet a condition**. Rows that do not match get `NA`.
+
+**Syntax**
+
+``` r
+condition_add(dat, <condition>)        # e.g. condition_add(cm_raw, MDPRIOR == "1")
+
+hardcode_ct(
+  tgt_dat = NULL,
+  tgt_val,                             # constant value, checked against CT
+  raw_dat = condition_add(raw_dat, <condition>),
+  raw_var,
+  tgt_var,
+  ct_spec,
+  ct_clst,
+  id_vars = oak_id_vars()
+)
+```
+
+## Your Turn 06
+
+Ongoing medications: where raw `MDONG == "1"`
+
+1.  Set `CMENRTPT = "ONGOING"` with `hardcode_ct()` (codelist **C66728**)
+2.  Set `CMENTPT = "DATE OF LAST ASSESSMENT"` with `hardcode_no_ct()`
+3.  Do ongoing medications have an end date (`CMENDTC`)?
+
+```{r}
+# Write your answer here
+
+```
+
+# Step 7: `derive_study_day()`
+
+Calculates study day from a reference date in DM (no day 0).
+
+**Syntax**
+
+``` r
+derive_study_day(
+  sdtm_in,               # SDTM dataset with the target date
+  dm_domain,             # DM with the reference date
+  tgdt,                  # target date column, e.g. "CMSTDTC"
+  refdt,                 # reference date in DM, e.g. "RFXSTDTC"
+  study_day_var,         # new variable, e.g. "CMSTDY"
+  merge_key = "USUBJID"
+)
+```
+
+::: callout-warning
+`derive_study_day()` converts the target date column to `Date`. Save a character copy before the call and restore it after, to keep the ISO 8601 text (and time).
+:::
+
+## Your Turn 07
+
+1.  Derive `CMENDY` from `CMENDTC` (reference: `RFXSTDTC`), keeping `CMENDTC` as ISO 8601 text.
+2.  How many medications **started before** the first dose (`CMSTDY < 0`)?
+
+```{r}
+# Write your answer here
+
+```
+
+# Step 8: `derive_seq()`
+
+Derives the `--SEQ` sequence number within each subject.
+
+**Syntax**
+
+``` r
+derive_seq(
+  tgt_dat,               # SDTM dataset
+  tgt_var,               # e.g. "CMSEQ"
+  rec_vars,              # record-level sort variables, e.g. c("CMTRT", "CMSTDTC")
+  sbj_vars = sbj_vars(), # subject-level variables: STUDYID, USUBJID
+  start_at = 1L
+)
+```
+
+## Your Turn 08
+
+1.  Derive `CMSEQ` in `cm` (record variables: `CMTRT`, `CMSTDTC`).
+2.  Check: for every subject, is the highest `CMSEQ` equal to the number of records?
+
+```{r}
+# Write your answer here
+
+```
+
+# Step 9: `derive_blfl()`
+
+Flags the **last valid observation on or before the reference date**, per subject and test. Used in Findings domains (VS, LB, EG).
+
+**Syntax**
+
+``` r
+derive_blfl(
+  sdtm_in,               # Findings domain, e.g. VS
+  dm_domain,             # DM with the reference date
+  tgt_var,               # "VSBLFL" or "VSLOBXFL"
+  ref_var,               # e.g. "RFXSTDTC"
+  baseline_visits = character(),
+  baseline_timepoints = character()
+)
+```
+
+## Your Turn 09
+
+Using `vs_in` and `dm_vs`:
+
+1.  Derive `VSLOBXFL` instead of `VSBLFL`.
+2.  Change S-2's DAY 1 record to a valid result (`VSORRES = "148"`, `VSSTAT = NA`) and derive `VSBLFL` again. Which S-2 record is flagged now?
+
+```{r}
+# Write your answer here
+
+```
+
+# Step 10: `generate_sdtm_supp()`
+
+Splits supplemental variables into the `SUPP--` domain. Returns a list: the main domain and its `SUPP--` domain.
+
+**Syntax**
+
+``` r
+generate_sdtm_supp(
+  sdtm_dataset,          # full SDTM domain, including the SUPP variables
+  idvar = NULL,          # NULL: derived from the domain (e.g. CMSEQ)
+  supp_qual_info,        # spec: one row per supplemental variable
+  qnam_var,              # spec column with QNAM
+  label_var,             # spec column with QLABEL  (use "Label")
+  orig_var               # spec column with QORIG   (use "Origin")
+)
+```
+
+## Your Turn 10
+
+Move the WHODrug variables `CMDRG` and `CMDRGCD` from `cm` to **SUPPCM**:
+
+1.  Create a SUPPQUAL spec with columns `Variable`, `Label`, `Origin` (labels: "Drug Name", "Drug Code"; origin: "Assigned").
+2.  Remove the oak ID variables (`oak_id_vars()`), then run `generate_sdtm_supp()`.
+3.  Look at both parts of the result.
+
+```{r}
+# Write your answer here
+
+```
+
+# Function Quick Reference
+
+| Function                 | Purpose                             | CT? |
+|--------------------------|-------------------------------------|-----|
+| `generate_oak_id_vars()` | Add oak tracking IDs                | —   |
+| `hardcode_no_ct()`       | Constant value                      | No  |
+| `hardcode_ct()`          | Constant + CT recode                | Yes |
+| `assign_no_ct()`         | Direct column map                   | No  |
+| `assign_ct()`            | Column map + CT recode              | Yes |
+| `assign_datetime()`      | ISO 8601 date parsing               | No  |
+| `condition_add()`        | Filter raw for conditional mapping  | —   |
+| `derive_seq()`           | `--SEQ` sequence number             | —   |
+| `derive_study_day()`     | Study day from DM ref date          | —   |
+| `derive_blfl()`          | Baseline flag `--BLFL` / `--LOBXFL` | —   |
+| `generate_sdtm_supp()`   | Split `SUPP--` domain               | —   |
+
+::: callout-note
+© 2026 Bishwas Adhikari. Unauthorized distribution or reuse prohibited.
+:::
