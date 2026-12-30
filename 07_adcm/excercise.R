@@ -1,7 +1,7 @@
 # R Trainer: Bishwas Adhikari(linkedin.com/in/bishay971)
 # copyright: © 2026. Unauthorized distribution or reuse prohibited.
 
-get_data("adcm")
+rsetup::get_data("adcm")
 
 # Exercise 1: Write a program to merge CM and SUPPCM dataset.
 
